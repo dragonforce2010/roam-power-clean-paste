@@ -1,0 +1,80 @@
+{
+  "date": "2026-12-02T05:22:28.436Z",
+  "results": [
+    {
+      "name": "installs as developer extension",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "single UI after install (1 root(s))",
+      "ok": true,
+      "detail": "{\"roots\":1,\"styles\":1,\"nodes\":0,\"classes\":[],\"api\":\"object\"}"
+    },
+    {
+      "name": "single UI after reload (Roam loads twice)",
+      "ok": true,
+      "detail": "{\"roots\":1,\"styles\":1,\"nodes\":0,\"classes\":[],\"api\":\"object\"}"
+    },
+    {
+      "name": "an AI answer pasted into the block editor is intercepted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the empty block became the H2 heading",
+      "ok": true,
+      "detail": "Why outliners help"
+    },
+    {
+      "name": "citations became superscript links to the sources",
+      "ok": true,
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+    },
+    {
+      "name": "#1 and C# are protected (no junk pages)",
+      "ok": true,
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+    },
+    {
+      "name": "the table became a Roam table block",
+      "ok": true,
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+    },
+    {
+      "name": "LaTeX became $$…$$",
+      "ok": true,
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+    },
+    {
+      "name": "no page named 1 / C# was created (AC-3)",
+      "ok": true,
+      "detail": "{\"pagesBefore\":1,\"pagesAfter\":1}"
+    },
+    {
+      "name": "Roam renders the heading and the table (AC-5, AC-8)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Undo restores the empty block with no leftovers (AC-4)",
+      "ok": true,
+      "detail": "{\":block/string\":\"\"}"
+    },
+    {
+      "name": "an ordinary paste is left to Roam (AC-2)",
+      "ok": true,
+      "detail": "false"
+    },
+    {
+      "name": "disable leaves no styles, nodes, classes or API",
+      "ok": true,
+      "detail": "{\"roots\":0,\"styles\":0,\"nodes\":0,\"classes\":[],\"api\":\"undefined\"}"
+    },
+    {
+      "name": "re-enable mounts exactly once",
+      "ok": true,
+      "detail": "{\"roots\":1,\"styles\":1,\"nodes\":0,\"classes\":[],\"api\":\"object\"}"
+    }
+  ]
+}
