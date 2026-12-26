@@ -21,7 +21,7 @@ import { SettingsTab } from "./ui/SettingsTab";
 import css from "./ui/styles.css";
 import { insertNodes, pasteRaw, undoInsert, type InsertRecord } from "./writer";
 
-export const VERSION = "1.0.0";
+export const VERSION = "1.0.1";
 const INSTANCE = "__roamCleanPaste";
 const API_NAME = "roamCleanPaste";
 
@@ -43,15 +43,20 @@ function onload({ extensionAPI }: OnloadArgs) {
   let last: InsertRecord | null = null;
   const options = () => ({ citations: store.get("citations"), protectTags: store.get("protectTags"), preferHtml: store.get("preferHtml") });
 
+  // Leave Roam's editor first so it cannot write the old text back over ours, and so that
+  // text being typed is saved before Undo looks for changes.
+  const leaveEditor = async () => {
+    const active = document.activeElement;
+    if (active instanceof HTMLTextAreaElement && active.classList.contains("rm-block-input")) {
+      active.blur();
+      await sleep(350);
+    }
+  };
+
   const write = async (targetUid: string, result: CleanResult, raw: string) => {
     const s = t();
     try {
-      // Leave Roam's editor first so it cannot write the old text back over ours.
-      const active = document.activeElement;
-      if (active instanceof HTMLTextAreaElement && active.classList.contains("rm-block-input")) {
-        active.blur();
-        await sleep(350);
-      }
+      await leaveEditor();
       const record = await insertNodes(graph, targetUid, result.nodes);
       last = record;
       toaster.show({
@@ -63,8 +68,9 @@ function onload({ extensionAPI }: OnloadArgs) {
           {
             label: s.raw,
             run: async () => {
-              await pasteRaw(graph, record, raw);
-              last = null;
+              if (last === record) last = null;
+              await leaveEditor();
+              if (await pasteRaw(graph, record, raw)) showUndone(true);
             },
           },
         ],
@@ -76,11 +82,13 @@ function onload({ extensionAPI }: OnloadArgs) {
     }
   };
 
+  const showUndone = (kept: boolean) => toaster.show(kept ? { message: t().undoneKept, timeoutMs: 6000 } : { message: t().undone, timeoutMs: 2500 });
   const undo = async () => {
-    if (!last) return;
-    await undoInsert(graph, last);
+    const record = last;
+    if (!record) return;
     last = null;
-    toaster.show({ message: t().undone, timeoutMs: 2500 });
+    await leaveEditor();
+    showUndone(await undoInsert(graph, record));
   };
 
   // Automatic cleaning of AI pastes inside the block editor (capture phase: before Roam).

@@ -12,8 +12,8 @@
 
 - **Citations that work.** `【4†source】`, `[^1^]`, `[1][2]` and reference-style links become superscript links to the sources (or inline links, or nothing).
 - **Real structure.** Headings own the content under them, lists nest, code blocks keep their language, Markdown tables become Roam tables, `\(…\)` becomes `$$…$$`.
-- **No junk pages.** `#1`, `C#` and `std::vector` no longer create pages or attributes.
-- **Out of the way.** Only pastes with AI citation signals are cleaned automatically; Roam's own block copies, files and ordinary text are never touched. Undo and “Paste raw” are one click away.
+- **No junk pages.** `#1`, `C#` and `std::vector` no longer create pages or attributes, and web addresses are left as they are.
+- **Out of the way.** Only pastes with AI citation signals are cleaned automatically; Roam's own block copies, files and ordinary text are never touched. Undo and “Paste raw” are one click away, and Undo keeps blocks you have edited or added notes to since.
 
 ## Install
 

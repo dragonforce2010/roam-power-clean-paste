@@ -138,6 +138,41 @@ describe("protecting the graph (FR-8, AC-3, AC-10)", () => {
     expect(run("#1 priority", "", { protectTags: false }).nodes[0].text).toBe("#1 priority");
   });
 
+  // Regression, Depot PR #1580: the junk-page protection rewrote "#" inside web addresses.
+  it("leaves web addresses alone", () => {
+    const links = [
+      "https://example.com/page#3",
+      "[guide](https://example.com/a_(b)#2-setup)",
+      "[guide](example.com/page#3)",
+      "[example.com/page#3](https://example.com/page#3)",
+      "example.com/page",
+      "https://example.com/std::vector#1",
+      "https://example.com/_draft_/x?a==b==c",
+    ];
+    const result = run(links.map((link) => `See ${link} now`).join("\n\n"));
+    expect(result.nodes.map((n) => n.text)).toEqual(links.map((link) => `See ${link} now`));
+    expect(result.stats.protectedTags).toBe(0);
+  });
+
+  // Seen in Roam: a bare "example.org/page#4" is not a link there, and creates the page "4".
+  it("turns an address without https:// into a link when its # would create a page", () => {
+    expect(run("See example.com/page#3, or example.com/docs#setup.").nodes[0].text).toBe("See [example.com/page#3](https://example.com/page#3), or [example.com/docs#setup](https://example.com/docs#setup).");
+    expect(run("See example.com/page#3", "", { protectTags: false }).nodes[0].text).toBe("See example.com/page#3");
+  });
+
+  it("does not take table borders or component braces for part of an address", () => {
+    const table = run("|Link|Lang|\n|---|---|\n|example.com/page#3|C# |").nodes[0].children[1];
+    expect([table.text, table.children[0].text]).toEqual(["[example.com/page#3](https://example.com/page#3)", "C＃"]);
+    expect(run("{{[[iframe]]: example.com/page#3}}").nodes[0].text).toMatch(/\}\}$/);
+  });
+
+  it("still protects text around a web address, and keeps formatting that spans one", () => {
+    const text = run("#1 (https://example.com/p#1), then #2 and [issue #4](https://example.com/i#4)\n\n*see https://example.com/p#1 first*\n\n参见 https://example.com/p#1，#5 优先").nodes.map((n) => n.text);
+    expect(text[0]).toBe("＃1 (https://example.com/p#1), then ＃2 and [issue ＃4](https://example.com/i#4)");
+    expect(text[1]).toBe("__see https://example.com/p#1 first__");
+    expect(text[2]).toBe("参见 https://example.com/p#1，＃5 优先");
+  });
+
   it("removes zero-width characters and normalises mixed indentation", () => {
     const result = run("- a​b\n\t- tab child\n    - four-space grandchild");
     expect(outline(result.nodes)).toBe("- ab\n  - tab child\n    - four-space grandchild");

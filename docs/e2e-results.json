@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-02T05:22:28.436Z",
+  "date": "2026-12-26T01:37:27.500Z",
   "results": [
     {
       "name": "installs as developer extension",
@@ -29,27 +29,37 @@
     {
       "name": "citations became superscript links to the sources",
       "ok": true,
-      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"Links: https://example.com/page#3 and [setup](https://example.com/a_b#2-setup) and [example.org/page#4](https://example.org/page#4) stay as they are.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
     },
     {
       "name": "#1 and C# are protected (no junk pages)",
       "ok": true,
-      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"Links: https://example.com/page#3 and [setup](https://example.com/a_b#2-setup) and [example.org/page#4](https://example.org/page#4) stay as they are.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
     },
     {
       "name": "the table became a Roam table block",
       "ok": true,
-      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"Links: https://example.com/page#3 and [setup](https://example.com/a_b#2-setup) and [example.org/page#4](https://example.org/page#4) stay as they are.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
     },
     {
       "name": "LaTeX became $$…$$",
       "ok": true,
-      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"Links: https://example.com/page#3 and [setup](https://example.com/a_b#2-setup) and [example.org/page#4](https://example.org/page#4) stay as they are.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
     },
     {
-      "name": "no page named 1 / C# was created (AC-3)",
+      "name": "web addresses keep their # (Depot PR #1580)",
       "ok": true,
-      "detail": "{\"pagesBefore\":1,\"pagesAfter\":1}"
+      "detail": "[\"Roam Research is an outliner for networked thought[¹](https://roamresearch.com/). It supports block references[²](https://example.org/roam-guide) and is the ＃1 tool for C＃ fans.\",\"Links: https://example.com/page#3 and [setup](https://example.com/a_b#2-setup) and [example.org/page#4](https://example.org/page#4) stay as they are.\",\"{{[[table]]}}\",\"Growth: $$r = \\\\frac{\\\\Delta n}{n}$$\"]"
+    },
+    {
+      "name": "no page named 1 / C# / 3 / 4 was created (AC-3)",
+      "ok": true,
+      "detail": "{\"pagesBefore\":[\"C\"],\"pagesAfter\":[\"C\"]}"
+    },
+    {
+      "name": "Roam renders the links with their full address",
+      "ok": true,
+      "detail": "[\"https://example.org/roam-guide\",\"https://example.com/page#3\",\"https://example.com/a_b#2-setup\",\"https://example.org/page#4\"]"
     },
     {
       "name": "Roam renders the heading and the table (AC-5, AC-8)",
@@ -60,6 +70,21 @@
       "name": "Undo restores the empty block with no leftovers (AC-4)",
       "ok": true,
       "detail": "{\":block/string\":\"\"}"
+    },
+    {
+      "name": "Undo keeps a note added after the paste and the blocks above it, and removes the rest (PR #1580)",
+      "ok": true,
+      "detail": "[\"Focus blocks\",[\"Set a timer\",[\"my own note\"]]]"
+    },
+    {
+      "name": "Undo says that changed blocks were kept",
+      "ok": true,
+      "detail": "已撤销干净粘贴，你改过或补充过的块已保留"
+    },
+    {
+      "name": "Undo removed the untouched section after the target",
+      "ok": true,
+      "detail": "[\"Plugin:: [[Clean Paste]]\",\"Type:: #[[Plugin Demo]]\",\"Demo:: AI answer pasted as clean blocks\",\"Paste target below:\",\"Focus blocks\"]"
     },
     {
       "name": "an ordinary paste is left to Roam (AC-2)",

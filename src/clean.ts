@@ -70,6 +70,32 @@ function mapProse(text: string, fn: (prose: string) => string): string {
   return parts.map((part, i) => (i % 2 === 1 ? part : fn(part))).join("");
 }
 
+// Web addresses: with a scheme (balanced parentheses belong to them), or "example.com/page".
+const URL_CHAR = String.raw`[^\s()<>\[\]{}|"，。；：！？、（）【】「」“”‘’]`;
+const URL_PATTERN = new RegExp(String.raw`(?:https?:\/\/|(?<![\w@.-])(?:[a-z0-9-]+\.)+[a-z]{2,}\/)(?:${URL_CHAR}|\(${URL_CHAR}*\))*(?<![*_=.,;:!?])`, "gi");
+
+/**
+ * Roam reads "example.com/page#3" (no https://) as text plus a tag, which creates the page "3".
+ * As a Markdown link the address stays the same, works, and makes no page (seen in Roam).
+ */
+function linkBareAddresses(text: string): string {
+  return mapProse(text, (prose) =>
+    prose.replace(URL_PATTERN, (url, offset: number) => {
+      const inLink = prose.slice(0, offset).endsWith("](") || /^[^[\]\n]*\]\(/.test(prose.slice(offset + url.length));
+      return /^https?:/i.test(url) || inLink || !/#[\w-]/.test(url) ? url : `[${url}](https://${url})`;
+    }),
+  );
+}
+
+/** Like mapProse, but `fn` sees a placeholder for each web address, so no rule can change a link. */
+function mapText(text: string, fn: (prose: string) => string): string {
+  return mapProse(text, (prose) => {
+    const urls: string[] = [];
+    const masked = prose.replace(URL_PATTERN, (url) => `\uE000${urls.push(url) - 1}`);
+    return fn(masked).replace(/\uE000(\d+)/g, (match, i: string) => urls[Number(i)] ?? match);
+  });
+}
+
 export function cleanMarkdown(input: string, options: CleanOptions, stats: CleanStats): string {
   let text = normalize(input);
   const sources = new Map<string, Source>();
@@ -136,7 +162,7 @@ export function cleanMarkdown(input: string, options: CleanOptions, stats: Clean
   );
 
   if (options.protectTags) {
-    text = mapProse(text, (prose) =>
+    text = mapText(linkBareAddresses(text), (prose) =>
       prose
         .replace(/(^|[^#])#(?=\d)/gm, (_, before: string) => {
           stats.protectedTags++;
@@ -157,7 +183,7 @@ export function cleanMarkdown(input: string, options: CleanOptions, stats: Clean
 
 /** Converts inline Markdown to Roam's inline syntax. */
 export function toRoamInline(text: string): string {
-  return mapProse(text, (prose) =>
+  return mapText(text, (prose) =>
     prose
       .replace(/(?<![*\w])\*(?!\*)([^*\n]+?)\*(?!\*)/g, "__$1__")
       .replace(/(?<![_\w])_(?!_)([^_\n]+?)_(?!_)/g, "__$1__")

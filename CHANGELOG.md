@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — 2026-12-25
+
+- Fixed: Undo and “Paste raw” keep what you did after the paste. A pasted block you edited or moved stays with everything under it; a block you added notes to stays, along with the blocks above it. The rest is removed.
+- Fixed: web addresses are left alone. `#`, `::`, `_` and `==` inside a link no longer change. An address without `https://`, such as `example.com/page#3`, becomes a real link, because Roam would otherwise create a page called “3”.
+
 ## 1.0.0 — 2026-12-01
 
 First release.
