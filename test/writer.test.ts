@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanPaste } from "../src/clean";
 import { decide } from "../src/intercept";
-import { insertNodes, pasteRaw, undoInsert } from "../src/writer";
+import { InsertError, insertNodes, pasteRaw, undoInsert } from "../src/writer";
 import { FakeGraph } from "./shared/fake-graph";
 
 const nodes = (text: string) => cleanPaste(text, "", { citations: "superscript", protectTags: true, preferHtml: true }).nodes;
@@ -143,5 +143,48 @@ describe("intercept decisions (AC-2, AC-6)", () => {
     expect(decide(document.createElement("input"), { types: ["text/plain"], text: ai, html: "" }, true).clean).toBe(false);
     expect(decide(editor(), { types: ["text/plain"], text: "A perfectly normal paragraph that someone copied from an email message.", html: "" }, true).clean).toBe(false);
     expect(decide(editor(), { types: ["text/plain"], text: ai, html: "" }, false).clean).toBe(false);
+  });
+});
+
+// Roam Depot PR #1580, second review: blocks written before a failure stayed, and Undo hit the previous paste.
+describe("a failed insert (#1580)", () => {
+  /** Fails the nth createBlock from now on, once. */
+  const failAt = (g: FakeGraph, n: number) => {
+    const create = g.createBlock.bind(g);
+    let calls = 0;
+    g.createBlock = async (...args) => {
+      if (++calls === n) throw new Error("offline");
+      return create(...args);
+    };
+  };
+
+  it("removes what was already written, at any point of the failure", async () => {
+    for (const first of ["", "my note"])
+      for (let n = 1; n <= 5; n++) {
+        const g = new FakeGraph();
+        const p = g.page("P", [first, ["mine"], "after"]);
+        const before = g.tree(p);
+        failAt(g, n);
+        const error = await insertNodes(g, g.children(p)[0].uid, nodes("## Title\n- one\n  - deep\n- two\n\n# Next\nbody\n\n# Last\nx")).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(InsertError);
+        expect((error as InsertError).message).toBe("offline");
+        expect((error as InsertError).left).toBeNull();
+        expect(g.tree(p)).toEqual(before);
+      }
+  });
+
+  it("hands over the record when the clean-up fails too, so Undo can finish it", async () => {
+    const g = new FakeGraph();
+    const p = g.page("P", ["my note", "after"]);
+    failAt(g, 3);
+    const remove = g.deleteBlock.bind(g);
+    g.deleteBlock = async () => {
+      throw new Error("still offline");
+    };
+    const error = (await insertNodes(g, g.children(p)[0].uid, nodes("one\n\ntwo\n\nthree")).catch((e: unknown) => e)) as InsertError;
+    expect(g.childTexts(p)).toEqual(["my note", "one", "two", "after"]);
+    g.deleteBlock = remove;
+    await undoInsert(g, error.left!);
+    expect(g.childTexts(p)).toEqual(["my note", "after"]);
   });
 });

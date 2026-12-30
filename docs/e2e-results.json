@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-26T01:37:27.500Z",
+  "date": "2026-12-30T17:59:39.829Z",
   "results": [
     {
       "name": "installs as developer extension",
@@ -85,6 +85,26 @@
       "name": "Undo removed the untouched section after the target",
       "ok": true,
       "detail": "[\"Plugin:: [[Clean Paste]]\",\"Type:: #[[Plugin Demo]]\",\"Demo:: AI answer pasted as clean blocks\",\"Paste target below:\",\"Focus blocks\"]"
+    },
+    {
+      "name": "list items, code in a list, a formula and an uncited source survive the paste (PR #1580)",
+      "ok": true,
+      "detail": "[[\"Pick a tool[¹](https://example.org/tools) first.\"],[\"Read the [setup guide](https://example.com/setup)\"],[\"Install it from https://example.com/install\",[\"```sh\\nnpm install\\n```\"]],[\"Relax\"],[\"$$\\\\hat{x}_{i} + \\\\hat{y}_{j} = z$$\"],[\"Sources\"],[\"[2] Extra reading https://example.org/extra\"]]"
+    },
+    {
+      "name": "Roam renders the formula (PR #1580)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a paste that fails halfway leaves nothing behind (PR #1580)",
+      "ok": true,
+      "detail": "{\"failed\":{\"patched\":true,\"calls\":3,\"toast\":\"干净粘贴失败：simulated failure。 没有改动任何内容，文本仍在剪贴板里。\"},\"afterFailure\":[[\"Pick a tool[¹](https://example.org/tools) first.\"],[\"Read the [setup guide](https://example.com/setup)\"],[\"Install it from https://example.com/install\",[\"```sh\\nnpm install\\n```\"]],[\"Relax\"],[\"$$\\\\hat{x}_{i} + \\\\hat{y}_{j} = z$$\"],[\"Sources\"],[\"[2] Extra reading https://example.org/extra\"]]}"
+    },
+    {
+      "name": "Undo after a failed paste removes the paste before it (PR #1580)",
+      "ok": true,
+      "detail": "[[\"\"]]"
     },
     {
       "name": "an ordinary paste is left to Roam (AC-2)",

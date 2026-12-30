@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2 — 2026-12-30
+
+- Fixed: numbered list items that end in a link were deleted when the answer had `[1]` citations, and citations could point to the wrong address. Only a source list at the end of the text is used now; a numbered one needs a heading such as “Sources”.
+- Sources that nothing cites are kept instead of deleted.
+- Fixed: a paste could disappear while a success message was shown. A paste with nothing to write, or without its block, is now left to Roam.
+- Fixed: when writing failed halfway, the first blocks stayed and Undo removed the previous paste. A failed paste now removes what it wrote, and an undo that fails can be tried again.
+- The Citations setting now also applies to citation links in rich text.
+- Fixed: code blocks, paragraphs and line breaks inside lists, formulas over several lines, and subscripts in formulas.
+
 ## 1.0.1 — 2026-12-25
 
 - Fixed: Undo and “Paste raw” keep what you did after the paste. A pasted block you edited or moved stays with everything under it; a block you added notes to stays, along with the blocks above it. The rest is removed.

@@ -4,6 +4,14 @@
  */
 const BLOCKS = new Set(["P", "DIV", "SECTION", "ARTICLE", "MAIN", "HEADER", "FOOTER"]);
 
+/** A numbered citation with its address, for clean.ts to write in the chosen citation style. */
+export const CITATION_LINK = /[^\S\n]?\uE002(\d+)\uE002([^\uE002]*)\uE002/g;
+
+function citation(label: string | null, href: string | null): string | null {
+  const n = /^\s*\[?(\d+)\]?\s*$/.exec(label ?? "")?.[1];
+  return n && href && /^https?:/.test(href) ? `\uE002${n}\uE002${href}\uE002` : null;
+}
+
 function inline(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\s+/g, " ");
   if (!(node instanceof Element)) return "";
@@ -37,13 +45,12 @@ function inline(node: Node): string {
       const href = node.getAttribute("href") ?? "";
       const text = inner().trim();
       if (!/^https?:|^mailto:/.test(href)) return text;
+      if (/^\[\d+\]$/.test(text)) return citation(text, href) ?? "";
       return text ? `[${text}](${href})` : href;
     }
     case "SUP": {
-      const link = node.querySelector("a[href^='http']");
-      const n = (node.textContent ?? "").replace(/[^\d]/g, "");
-      if (link && n) return `[${n}](${link.getAttribute("href")})`;
-      return inner();
+      const links = [...node.querySelectorAll("a[href^='http']")].map((a) => citation(a.textContent, a.getAttribute("href")));
+      return links.length && links.every(Boolean) ? links.join("") : inner();
     }
     case "SCRIPT":
     case "STYLE":
@@ -55,22 +62,19 @@ function inline(node: Node): string {
   }
 }
 
-function list(element: Element, depth: number): string[] {
+/** Each item's content is a small document of its own: the first paragraph follows the marker, the rest is indented under it. */
+function list(element: Element): string[] {
   const ordered = element.tagName === "OL";
   const lines: string[] = [];
   let index = Number(element.getAttribute("start") ?? 1);
   for (const item of element.children) {
     if (item.tagName !== "LI") continue;
-    const nested = [...item.children].filter((c) => c.tagName === "UL" || c.tagName === "OL");
-    const text = [...item.childNodes]
-      .filter((c) => !(c instanceof Element && (c.tagName === "UL" || c.tagName === "OL")))
-      .map((c) => (c instanceof Element && BLOCKS.has(c.tagName) ? inline(c) : inline(c)))
-      .join("")
-      .trim();
+    const content = blocks(item).join("\n").replace(/\n+$/, "").split("\n");
     const checkbox = item.querySelector<HTMLInputElement>(":scope > input[type=checkbox]");
-    const marker = ordered ? `${index++}. ` : "- ";
-    lines.push(`${"  ".repeat(depth)}${marker}${checkbox ? (checkbox.checked ? "[x] " : "[ ] ") : ""}${text}`);
-    for (const child of nested) lines.push(...list(child, depth + 1));
+    const marker = `${ordered ? `${index++}.` : "-"} ${checkbox ? (checkbox.checked ? "[x] " : "[ ] ") : ""}`;
+    const startsWithText = !/^(```|\||#{1,6} |> |- |\d+\. )/.test(content[0]);
+    if (startsWithText) lines.push(`${marker}${content.shift()}`);
+    lines.push(...content.map((line) => `  ${line}`));
   }
   return lines;
 }
@@ -101,7 +105,7 @@ function blocks(parent: Element): string[] {
       out.push(`${"#".repeat(Number(tag[1]))} ${inline(node).trim()}`, "");
     } else if (tag === "UL" || tag === "OL") {
       flush();
-      out.push(...list(node, 0), "");
+      out.push(...list(node), "");
     } else if (tag === "PRE") {
       flush();
       const code = node.querySelector("code");
@@ -128,6 +132,5 @@ export function htmlToMarkdown(html: string): string {
   const doc = new DOMParser().parseFromString(html, "text/html");
   return blocks(doc.body)
     .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
     .trim();
 }

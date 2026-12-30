@@ -91,6 +91,72 @@ export async function run({ page, c, H, mediaDir }) {
   c.check("Undo says that changed blocks were kept", /except for the blocks|已保留/.test(toast), toast);
   const siblings = await page.evaluate((uid) => window.roamAlphaAPI.pull("[{:block/children [:block/string]}]", [":block/uid", uid])[":block/children"].map((b) => b[":block/string"]), demo.uid);
   c.check("Undo removed the untouched section after the target", !siblings.includes("Sources"), siblings);
+  // Depot PR #1580, second review: lists, uncited sources, code in lists and formulas survive.
+  const LISTS = `Pick a tool[1] first.
+
+1. Read the [setup guide](https://example.com/setup)
+2. Install it from https://example.com/install
+   \`\`\`sh
+   npm install
+   \`\`\`
+3. Relax
+
+\\[
+\\hat{x}_{i} + \\hat{y}_{j}
+= z
+\\]
+
+Sources
+[1] Tool overview https://example.org/tools
+[2] Extra reading https://example.org/extra`;
+  const second = await H.demoPage(page, { title: "Clean Paste Lists", plugin: "Clean Paste", demo: "lists, sources, code and math", blocks: [""] });
+  await page.evaluate((uid) => window.roamAlphaAPI.ui.mainWindow.openPage({ page: { uid } }), second.uid);
+  await H.waitFor(page, (t) => document.querySelector(".roam-article .rm-title-display")?.textContent === t, "Clean Paste Lists", 8000);
+  await page.evaluate(([api, uid, text]) => window[api].insert(uid, text), [API, second.uids[""], LISTS]);
+  await page.waitForTimeout(1500);
+  const onPage = () => page.evaluate((uid) => {
+    const text = (b) => [b[":block/string"], ...(b[":block/children"] ?? []).sort((x, y) => x[":block/order"] - y[":block/order"]).map(text)];
+    return text(window.roamAlphaAPI.pull("[:block/string :block/order {:block/children ...}]", [":block/uid", uid])).slice(4);
+  }, second.uid);
+  const lists = await onPage();
+  c.check("list items, code in a list, a formula and an uncited source survive the paste (PR #1580)", JSON.stringify(lists) === JSON.stringify([
+    ["Pick a tool[¹](https://example.org/tools) first."],
+    ["Read the [setup guide](https://example.com/setup)"],
+    ["Install it from https://example.com/install", ["```sh\nnpm install\n```"]],
+    ["Relax"],
+    ["$$\\hat{x}_{i} + \\hat{y}_{j} = z$$"],
+    ["Sources"],
+    ["[2] Extra reading https://example.org/extra"],
+  ]), lists);
+  const formula = await H.waitFor(page, () => !!document.querySelector(".roam-article .katex") && !document.querySelector(".roam-article .katex-error"), undefined, 8000);
+  c.check("Roam renders the formula (PR #1580)", formula);
+  if (mediaDir) await H.lightAndDark(page, `${mediaDir}/e2e-lists`);
+  // A write that fails halfway (the third block) leaves nothing behind.
+  const failed = await page.evaluate(async ([api, uid, text]) => {
+    const block = window.roamAlphaAPI.data.block;
+    const create = block.create;
+    let calls = 0;
+    let patched;
+    try {
+      block.create = (...args) => (++calls === 3 ? Promise.reject(new Error("simulated failure")) : create(...args));
+      patched = block.create !== create;
+      await window[api].insert(uid, text);
+    } finally {
+      block.create = create;
+    }
+    await new Promise((r) => setTimeout(r, 600));
+    return { patched, calls, toast: document.querySelector(".cpa-toast")?.textContent ?? "" };
+  }, [API, second.uids[""], LISTS]);
+  const afterFailure = await onPage();
+  c.check("a paste that fails halfway leaves nothing behind (PR #1580)", failed.patched && failed.calls === 3 && /simulated failure/.test(failed.toast) && JSON.stringify(afterFailure) === JSON.stringify(lists), { failed, afterFailure });
+  if (mediaDir) await H.lightAndDark(page, `${mediaDir}/e2e-failed`);
+  await page.evaluate((api) => window[api].undo(), API);
+  await page.waitForTimeout(1000);
+  const undone = await onPage();
+  c.check("Undo after a failed paste removes the paste before it (PR #1580)", JSON.stringify(undone) === JSON.stringify([[""]]), undone);
+  await page.evaluate((uid) => window.roamAlphaAPI.ui.mainWindow.openPage({ page: { uid } }), demo.uid);
+  await H.waitFor(page, (uid) => !!document.querySelector(`[id$="${uid}"]`), target, 8000);
+
   await page.click(`[id$="${target}"]`, { label: "focus a block for the ordinary paste" }).catch(() => undefined);
   await page.waitForTimeout(500);
 

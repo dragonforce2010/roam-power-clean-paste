@@ -19,9 +19,9 @@ import { PreviewController, PreviewDialog } from "./ui/PreviewDialog";
 import { settingsCss } from "./ui/settings-panel";
 import { SettingsTab } from "./ui/SettingsTab";
 import css from "./ui/styles.css";
-import { insertNodes, pasteRaw, undoInsert, type InsertRecord } from "./writer";
+import { InsertError, insertNodes, pasteRaw, undoInsert, type InsertRecord } from "./writer";
 
-export const VERSION = "1.0.1";
+export const VERSION = "1.0.2";
 const INSTANCE = "__roamCleanPaste";
 const API_NAME = "roamCleanPaste";
 
@@ -55,6 +55,10 @@ function onload({ extensionAPI }: OnloadArgs) {
 
   const write = async (targetUid: string, result: CleanResult, raw: string) => {
     const s = t();
+    if (!result.nodes.length) {
+      toaster.show({ message: s.empty, intent: "warning" });
+      return null;
+    }
     try {
       await leaveEditor();
       const record = await insertNodes(graph, targetUid, result.nodes);
@@ -68,17 +72,37 @@ function onload({ extensionAPI }: OnloadArgs) {
           {
             label: s.raw,
             run: async () => {
-              if (last === record) last = null;
               await leaveEditor();
-              if (await pasteRaw(graph, record, raw)) showUndone(true);
+              await attempt(record, async () => {
+                if (await pasteRaw(graph, record, raw)) showUndone(true);
+              });
             },
           },
         ],
       });
       return record;
     } catch (error) {
-      toaster.show({ message: fill(s.failed, { error: error instanceof Error ? error.message : String(error) }), intent: "danger" });
+      // Undo must reach the leftovers of this paste, not the paste before it.
+      const left = error instanceof InsertError ? error.left : null;
+      if (left) last = left;
+      showFailed(error, left ? s.failedPartly : s.failedClean);
       return null;
+    }
+  };
+
+  const showFailed = (error: unknown, hint: string) => {
+    const s = t();
+    toaster.show({ message: `${fill(s.failed, { error: error instanceof Error ? error.message : String(error) })} ${hint}`, intent: "danger", timeoutMs: 12_000, actions: last && hint === s.failedPartly ? [{ label: s.undo, run: () => undo() }] : [] });
+  };
+
+  /** Runs an undo step; when it fails, `record` stays the one to undo, so it can be tried again. */
+  const attempt = async (record: InsertRecord, run: () => Promise<void>) => {
+    if (last === record) last = null;
+    try {
+      await run();
+    } catch (error) {
+      last = record;
+      showFailed(error, t().failedPartly);
     }
   };
 
@@ -86,9 +110,8 @@ function onload({ extensionAPI }: OnloadArgs) {
   const undo = async () => {
     const record = last;
     if (!record) return;
-    last = null;
     await leaveEditor();
-    showUndone(await undoInsert(graph, record));
+    await attempt(record, async () => showUndone(await undoInsert(graph, record)));
   };
 
   // Automatic cleaning of AI pastes inside the block editor (capture phase: before Roam).
@@ -100,10 +123,18 @@ function onload({ extensionAPI }: OnloadArgs) {
       const data = event.clipboardData;
       const decision = decide(event.target, data ? { types: [...data.types], text: data.getData("text/plain"), html: data.getData("text/html") } : null, store.get("auto"));
       if (!decision.clean || !data) return;
+      // Take the paste over only when it can be written; otherwise Roam pastes it as usual.
+      const text = data.getData("text/plain");
+      let result: CleanResult;
+      try {
+        result = cleanPaste(text, data.getData("text/html"), options());
+        if (!result.nodes.length || !graph.block(decision.uid)?.parentUid) return;
+      } catch (error) {
+        console.warn(`Clean Paste: left this paste to Roam: ${String(error)}`);
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
-      const text = data.getData("text/plain");
-      const result = cleanPaste(text, data.getData("text/html"), options());
       void write(decision.uid, result, text);
     },
     { capture: true },
@@ -140,6 +171,10 @@ function onload({ extensionAPI }: OnloadArgs) {
       return;
     }
     const result = cleanPaste(data.text, data.html, options());
+    if (!result.nodes.length) {
+      toaster.show({ message: s.empty, intent: "warning" });
+      return;
+    }
     if (!(await preview.preview(result))) return;
     const target = await targetBlock(preferredTarget);
     if (!target) {

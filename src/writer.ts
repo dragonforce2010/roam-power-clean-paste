@@ -30,13 +30,25 @@ export interface InsertRecord {
 const props = (node: RoamNode) => ({ ...(node.heading ? { heading: node.heading } : {}), ...(node.open === false ? { open: false } : {}) });
 const written = (node: RoamNode, parentUid: string): Written => ({ text: node.text, heading: node.heading ?? null, parentUid });
 
-async function createTree(graph: Graph, record: InsertRecord, parentUid: string, order: number | "last", node: RoamNode): Promise<string> {
-  const uid = await graph.createBlock(parentUid, order, { string: node.text, ...props(node) });
-  record.written.set(uid, written(node, parentUid));
-  for (const child of node.children) await createTree(graph, record, uid, "last", child);
-  return uid;
+/** The insert failed. `left` is set when what was already written could not be removed: Undo can finish that. */
+export class InsertError extends Error {
+  constructor(
+    cause: unknown,
+    readonly left: InsertRecord | null,
+  ) {
+    super(cause instanceof Error ? cause.message : String(cause));
+  }
 }
 
+async function createTree(graph: Graph, record: InsertRecord, parentUid: string, order: number | "last", node: RoamNode, isRoot = false): Promise<void> {
+  const uid = await graph.createBlock(parentUid, order, { string: node.text, ...props(node) });
+  // Recorded at once: a failure further down must still find this block.
+  record.written.set(uid, written(node, parentUid));
+  if (isRoot) record.roots.push(uid);
+  for (const child of node.children) await createTree(graph, record, uid, "last", child);
+}
+
+/** Writes all nodes or, when a write fails, none: what was written is removed again. Throws `InsertError`. */
 export async function insertNodes(graph: Graph, targetUid: string, nodes: RoamNode[]): Promise<InsertRecord> {
   const target = graph.block(targetUid);
   if (!target?.parentUid) throw new Error("The target block no longer exists.");
@@ -51,18 +63,33 @@ export async function insertNodes(graph: Graph, targetUid: string, nodes: RoamNo
     written: new Map(),
   };
   if (!nodes.length) return record;
+  try {
+    await writeNodes(graph, record, nodes);
+  } catch (error) {
+    const left = await undoInsert(graph, record).then(
+      () => null,
+      () => record,
+    );
+    throw new InsertError(error, left);
+  }
+  return record;
+}
+
+async function writeNodes(graph: Graph, record: InsertRecord, nodes: RoamNode[]): Promise<void> {
+  const { targetUid } = record;
+  const target = graph.block(targetUid);
+  if (!target?.parentUid) throw new Error("The target block no longer exists.");
   let rest = nodes;
   if (!target.string.trim()) {
     const [first, ...others] = nodes;
     record.reused = true;
     await graph.updateBlock(targetUid, { string: first.text, ...props(first) });
     record.written.set(targetUid, written(first, target.parentUid));
-    for (const child of first.children) record.roots.push(await createTree(graph, record, targetUid, "last", child));
+    for (const child of first.children) await createTree(graph, record, targetUid, "last", child, true);
     rest = others;
   }
   let order = target.order + 1;
-  for (const node of rest) record.roots.push(await createTree(graph, record, target.parentUid, order++, node));
-  return record;
+  for (const node of rest) await createTree(graph, record, target.parentUid, order++, node, true);
 }
 
 /**

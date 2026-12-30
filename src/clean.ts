@@ -2,7 +2,7 @@
  * AI-answer Markdown → a tree of Roam blocks: citations to links, tables to Roam tables,
  * LaTeX to $$…$$, inline Markdown to Roam syntax, stray #tags and :: neutralised.
  */
-import { htmlToMarkdown } from "./html";
+import { CITATION_LINK, htmlToMarkdown } from "./html";
 
 export type CitationMode = "superscript" | "inline" | "remove";
 
@@ -30,14 +30,40 @@ export interface CleanStats {
 const SUPERSCRIPT = "⁰¹²³⁴⁵⁶⁷⁸⁹";
 const sup = (n: string) => n.replace(/\d/g, (d) => SUPERSCRIPT[Number(d)]);
 
+interface Segment {
+  code: boolean;
+  lines: string[];
+}
+
+const FENCE = /^\s*(`{3,}|~{3,})\s*([^\s`]*)[^`]*$/;
+const closes = (line: string, fence: string) => line.trim().length >= fence.length && [...line.trim()].every((char) => char === fence[0]);
+
+/** Fenced code blocks (at any indentation, fences included) and the text between them. */
+function segments(text: string): Segment[] {
+  const out: Segment[] = [];
+  let fence = "";
+  for (const line of text.split("\n")) {
+    const opens = fence ? null : FENCE.exec(line);
+    if (opens || !out.length || (!fence && out[out.length - 1].code)) out.push({ code: !!opens, lines: [] });
+    out[out.length - 1].lines.push(line);
+    if (opens) fence = opens[1];
+    else if (fence && closes(line, fence)) fence = "";
+  }
+  return out;
+}
+
+/** Applies `fn` to the text around fenced code blocks. */
+const outsideFences = (text: string, fn: (text: string) => string): string =>
+  segments(text)
+    .map(({ code, lines }) => (code ? lines.join("\n") : fn(lines.join("\n"))))
+    .join("\n");
+
 export function normalize(text: string): string {
-  return text
+  const plain = text
     .replace(/\r\n?/g, "\n")
     .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
-    .replace(/\u00A0/g, " ")
-    .replace(/^(\s*)\t+/gm, (_, lead: string) => lead.replace(/\t/g, "  ") + "  ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .replace(/\u00A0/g, " ");
+  return outsideFences(plain, (prose) => prose.replace(/^(\s*)\t+/gm, (_, lead: string) => lead.replace(/\t/g, "  ") + "  ").replace(/\n{3,}/g, "\n\n")).trim();
 }
 
 /** Strong signals that the text is an AI answer whose citations Roam would mangle. */
@@ -64,10 +90,18 @@ const domain = (url: string) => {
   }
 };
 
-/** Splits text into code and prose segments so rules never touch code. */
-function mapProse(text: string, fn: (prose: string) => string): string {
-  const parts = text.split(/(```[\s\S]*?```|`[^`\n]+`)/g);
-  return parts.map((part, i) => (i % 2 === 1 ? part : fn(part))).join("");
+const INLINE_CODE = /(`[^`\n]+`)/g;
+/** Inline code and `$$math$$` (which has no blank line). */
+const PROTECTED = /(`[^`\n]+`|\$\$(?:[^$\n]|\n(?!\s*\n))+\$\$)/g;
+
+/** Runs `fn` on the prose only, so rules never touch code or math. */
+function mapProse(text: string, fn: (prose: string) => string, protect = PROTECTED): string {
+  return outsideFences(text, (chunk) =>
+    chunk
+      .split(protect)
+      .map((part, i) => (i % 2 === 1 ? part : fn(part)))
+      .join(""),
+  );
 }
 
 // Web addresses: with a scheme (balanced parentheses belong to them), or "example.com/page".
@@ -96,70 +130,116 @@ function mapText(text: string, fn: (prose: string) => string): string {
   });
 }
 
-export function cleanMarkdown(input: string, options: CleanOptions, stats: CleanStats): string {
-  let text = normalize(input);
+const DEFINITION = /^\s*\[(\d+)\]:\s*(https?:\/\/\S+)(?:\s+"([^"]*)")?\s*$/;
+const SOURCE_LINE = /^\s*(?:\[(\d+)\]|(\d+)\.)\s+(?:\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(.*?)\s*[-—–:]?\s*(https?:\/\/\S+))\s*$/;
+const SOURCES_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*|__)?\s*(?:Sources|References|Citations|Learn more|来源|参考资料)\s*[:：]?\s*(?:\*\*|__)?\s*[:：]?\s*$/i;
+
+/**
+ * Finds where the citation numbers point: reference definitions (`[1]: https://url "Title"`,
+ * Copilot/Bing and Markdown) and a source list at the very end of the text. A numbered list counts
+ * as sources only under a heading such as "Sources"; otherwise it is the answer's own list.
+ *
+ * Source lines are set aside, not deleted: `restore` puts back those that nothing cited.
+ */
+function takeSources(input: string): { text: string; sources: Map<string, Source>; restore: (text: string, cited: Set<string>) => string } {
   const sources = new Map<string, Source>();
-
-  // Reference definitions: "[1]: https://url "Title"" (Copilot/Bing, Markdown).
-  text = text.replace(/^\s*\[(\d+)\]:\s*(https?:\/\/\S+)(?:\s+"([^"]*)")?\s*$/gm, (_, n: string, url: string, title?: string) => {
-    sources.set(n, { url, title: title || domain(url) });
-    return "";
+  const lines = segments(input).flatMap(({ code, lines: all }) => all.map((text) => ({ code, text })));
+  const held = new Map<number, string>(); // line index → citation number
+  const hold = (index: number, n: string, url: string, title?: string) => {
+    if (sources.has(n)) return;
+    sources.set(n, { url, title: title?.trim() || domain(url) });
+    held.set(index, n);
+  };
+  lines.forEach(({ code, text }, index) => {
+    const match = code ? null : DEFINITION.exec(text);
+    if (match) hold(index, match[1], match[2], match[3]);
   });
-  // Trailing source lists: "1. Title — https://url" or "[1] https://url".
-  text = text.replace(/^\s*(?:\[(\d+)\]|(\d+)\.)\s+(?:\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(.*?)\s*[-—:]?\s*(https?:\/\/\S+))\s*$/gm, (line, a?: string, b?: string, linkText?: string, linkUrl?: string, plain?: string, plainUrl?: string) => {
-    const n = a ?? b ?? "";
-    const url = linkUrl ?? plainUrl ?? "";
-    if (!n || !url || !/\[\d+\]|\[\^\d+\^?\]|【\d+/.test(text)) return line;
-    sources.set(n, { url, title: (linkText ?? plain ?? "").trim() || domain(url) });
-    return "";
-  });
-  text = text.replace(/^\s*(Sources|References|Citations|Learn more|来源|参考资料)\s*:?\s*$/gim, "");
 
-  const cite = (n: string, label?: string): string => {
-    const source = sources.get(n);
+  const tail: { index: number; match: RegExpExecArray | null }[] = [];
+  let at = lines.length - 1;
+  for (; at >= 0 && !lines[at].code; at--) {
+    if (!lines[at].text.trim()) continue;
+    const match = held.has(at) ? null : SOURCE_LINE.exec(lines[at].text);
+    // "2. Set a timer [1](https://…)" is an item with a link in it, not a source.
+    if (!held.has(at) && (!match || match[5]?.includes("]("))) break;
+    tail.unshift({ index: at, match });
+  }
+  const heading = tail.length && at >= 0 && !lines[at].code && SOURCES_HEADING.test(lines[at].text) ? at : -1;
+  for (const { index, match } of tail) if (match && (match[1] || heading >= 0)) hold(index, match[1] ?? match[2], match[4] ?? match[6], match[3] ?? match[5]);
+
+  const mark = (index: number) => `\uE001${index}\uE001`;
+  return {
+    text: lines.map(({ text }, index) => (held.has(index) || index === heading ? mark(index) : text)).join("\n"),
+    sources,
+    restore: (text, cited) => {
+      const gone = (index: number) => held.has(index) && cited.has(held.get(index)!);
+      return text.replace(/\uE001(\d+)\uE001/g, (_, i: string) => {
+        const index = Number(i);
+        return (index === heading ? tail.every((line) => gone(line.index)) : gone(index)) ? "" : lines[index].text;
+      });
+    },
+  };
+}
+
+const oneLine = (math: string) => `$$${math.trim().replace(/\s*\n\s*/g, " ")}$$`;
+
+/** LaTeX → Roam's $$…$$ on one line; a line break would split the formula into two blocks. */
+function convertMath(text: string, stats: CleanStats): string {
+  const convert = (_: string, math: string) => {
+    stats.math++;
+    return oneLine(math);
+  };
+  const joined = mapProse(text, (prose) => prose.replace(/\$\$((?:[^$\n]|\n(?!\s*\n))+)\$\$/g, (_, math: string) => oneLine(math)), INLINE_CODE);
+  return mapProse(joined, (prose) =>
+    prose
+      .replace(/\\\[([\s\S]+?)\\\]/g, convert)
+      .replace(/\\\(([\s\S]+?)\\\)/g, convert)
+      .replace(/(?<!\$)\$(?!\$)([^$\n]*\\[a-zA-Z][^$\n]*)(?<!\$)\$(?!\$)/g, convert),
+  );
+}
+
+export function cleanMarkdown(input: string, options: CleanOptions, stats: CleanStats): string {
+  const { text: body, sources, restore } = takeSources(normalize(input));
+  const cited = new Set<string>();
+
+  const render = (n: string, source: Source | undefined, label?: string): string => {
     stats.citations++;
     if (options.citations === "remove") return "";
     if (!source) return label ? ` (${label})` : `[${n}]`;
     if (options.citations === "inline") return ` ([${source.title}](${source.url}))`;
     return `[${sup(n)}](${source.url})`;
   };
+  const cite = (n: string, label?: string): string => {
+    cited.add(n);
+    return render(n, sources.get(n), label);
+  };
 
+  // Math first: "x[1]" inside a formula is not a citation.
+  let text = convertMath(body, stats);
+  // Citation links from rich text (html.ts) carry their own address.
+  text = text.replace(CITATION_LINK, (_, n: string, url: string) => render(n, { url, title: domain(url) }));
   text = mapProse(text, (prose) =>
     prose
       // ChatGPT: 【4†source】 / 【4:0†Title】
-      .replace(/\s?【(\d+)(?::\d+)?†([^】]*)】/g, (_, n: string, label: string) => cite(n, label && label !== "source" ? label : undefined))
+      .replace(/[^\S\n]?【(\d+)(?::\d+)?†([^】]*)】/g, (_, n: string, label: string) => cite(n, label && label !== "source" ? label : undefined))
       // Bing/Copilot: [^1^]  Markdown footnotes: [^1]
-      .replace(/\s?\[\^(\d+)\^?\]/g, (_, n: string) => cite(n))
+      .replace(/[^\S\n]?\[\^(\d+)\^?\]/g, (_, n: string) => cite(n))
       // reference-style links [text][1]
       .replace(/\[([^\]]+)\]\[(\d+)\]/g, (match, label: string, n: string) => {
         if (/^\d+$/.test(label)) return match; // "[1][2]" is a pair of citation markers
         const source = sources.get(n);
-        return source ? `[${label}](${source.url})` : match;
+        if (!source) return match;
+        cited.add(n);
+        return `[${label}](${source.url})`;
       })
       // Perplexity/Gemini: [1][2] right after words (not links)
-      .replace(/(\S)\s?((?:\[\d+\])+)(?!\()/g, (match, before: string, group: string) => {
+      .replace(/(\S)[^\S\n]?((?:\[\d+\])+)(?!\()/g, (match, before: string, group: string) => {
         if (!sources.size && !/\[\d+\]\[\d+\]/.test(group)) return match;
         const ns = group.match(/\d+/g) ?? [];
         return before + ns.map((n) => cite(n)).join("");
       }),
   );
-
-  // Inline math → Roam $$…$$
-  text = mapProse(text, (prose) =>
-    prose
-      .replace(/\\\[([\s\S]+?)\\\]/g, (_, m: string) => {
-        stats.math++;
-        return `$$${m.trim()}$$`;
-      })
-      .replace(/\\\(([\s\S]+?)\\\)/g, (_, m: string) => {
-        stats.math++;
-        return `$$${m.trim()}$$`;
-      })
-      .replace(/(?<!\$)\$(?!\$)([^$\n]*\\[a-zA-Z][^$\n]*)(?<!\$)\$(?!\$)/g, (_, m: string) => {
-        stats.math++;
-        return `$$${m.trim()}$$`;
-      }),
-  );
+  text = restore(text, cited);
 
   if (options.protectTags) {
     text = mapText(linkBareAddresses(text), (prose) =>
@@ -178,7 +258,7 @@ export function cleanMarkdown(input: string, options: CleanOptions, stats: Clean
         }),
     );
   }
-  return text.replace(/\n{3,}/g, "\n\n").trim();
+  return outsideFences(text, (prose) => prose.replace(/\n{3,}/g, "\n\n")).trim();
 }
 
 /** Converts inline Markdown to Roam's inline syntax. */
@@ -215,11 +295,11 @@ function lex(markdown: string, stats: CleanStats): Line[] {
     if (!raw.trim()) continue;
     const indent = raw.length - raw.trimStart().length;
     const line = raw.trim();
-    const fence = /^```([\w+-]*)\s*$/.exec(line);
+    const fence = FENCE.exec(line);
     if (fence) {
       const body: string[] = [];
-      while (++i < lines.length && !/^\s*```\s*$/.test(lines[i])) body.push(lines[i].slice(Math.min(indent, lines[i].length - lines[i].trimStart().length)));
-      out.push({ indent, kind: "code", text: `\`\`\`${fence[1]}\n${body.join("\n")}\n\`\`\`` });
+      while (++i < lines.length && !closes(lines[i], fence[1])) body.push(lines[i].slice(Math.min(indent, lines[i].length - lines[i].trimStart().length)));
+      out.push({ indent, kind: "code", text: `\`\`\`${fence[2]}\n${body.join("\n")}\n\`\`\`` });
       continue;
     }
     if (/^\|.*\|$/.test(line) && i + 1 < lines.length && /^\s*\|?\s*:?-{3,}/.test(lines[i + 1])) {
@@ -282,6 +362,8 @@ export function toRoamTree(markdown: string, stats: CleanStats): RoamNode[] {
       (listStack.length ? listStack[listStack.length - 1].node.children : container()).push(node);
       listStack.push({ indent: line.indent, node });
     } else {
+      // Belongs to the nearest item it is indented under, which may not be the last one.
+      while (line.indent > 0 && listStack.length && listStack[listStack.length - 1].indent >= line.indent) listStack.pop();
       const parent = line.indent > 0 && listStack.length ? listStack[listStack.length - 1].node.children : container();
       parent.push(node);
       if (line.indent === 0) listStack = [];

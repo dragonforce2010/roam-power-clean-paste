@@ -113,7 +113,7 @@ describe("cleaning samples (AC-1)", () => {
     expect(outline(result.nodes)).toBe(
       [
         "- ## Summary",
-        "  - Use **small batches** and [flow metrics](https://example.com/flow)[1](https://example.com/src).",
+        "  - Use **small batches** and [flow metrics](https://example.com/flow)[¹](https://example.com/src).",
         "  - Limit WIP",
         "    - 3 items",
         "  - Review weekly",
@@ -176,5 +176,88 @@ describe("protecting the graph (FR-8, AC-3, AC-10)", () => {
   it("removes zero-width characters and normalises mixed indentation", () => {
     const result = run("- a​b\n\t- tab child\n    - four-space grandchild");
     expect(outline(result.nodes)).toBe("- ab\n  - tab child\n    - four-space grandchild");
+  });
+});
+
+// Roam Depot PR #1580, second review: the source-list rule ran on the whole answer and deleted content.
+describe("source lists never eat content (#1580)", () => {
+  const texts = (text: string, o: Partial<typeof opts> = {}) => run(text, "", o).nodes.map((n) => n.text);
+
+  it("keeps numbered items that end in a link or a linked citation", () => {
+    const answer = [
+      "Pick a tool[1] and start[2].",
+      "",
+      "1. Read the [setup guide](https://example.com/setup)",
+      "2. Install it from https://example.com/install",
+      "3. Take breaks [2](https://example.com/breaks)",
+      "",
+      "Then review weekly.",
+      "",
+      "Sources",
+      "[1] Tool overview https://example.org/tools",
+      "[2] https://example.org/start",
+    ].join("\n");
+    expect(texts(answer)).toEqual([
+      "Pick a tool[¹](https://example.org/tools) and start[²](https://example.org/start).",
+      "Read the [setup guide](https://example.com/setup)",
+      "Install it from https://example.com/install",
+      "Take breaks [2](https://example.com/breaks)",
+      "Then review weekly.",
+    ]);
+  });
+
+  it("does not take a numbered list at the end for sources without a heading", () => {
+    expect(texts("Do this[1]:\n\n1. Install from https://example.com/a\n2. Run https://example.com/b")).toEqual(["Do this[1]:", "Install from https://example.com/a", "Run https://example.com/b"]);
+  });
+
+  it("uses a numbered list at the end under a Sources heading, whatever the heading looks like", () => {
+    for (const heading of ["Sources", "**Sources:**", "## References", "参考资料："]) expect(texts(`Fact[1][2].\n\n${heading}\n1. [One](https://example.org/1)\n2. Two — https://example.org/2`)).toEqual(["Fact[¹](https://example.org/1)[²](https://example.org/2)."]);
+  });
+
+  it("keeps sources that are not cited, with their heading", () => {
+    expect(texts("Fact[1].\n\nSources\n[1] One https://example.org/1\n[2] Two https://example.org/2")).toEqual(["Fact[¹](https://example.org/1).", "Sources", "[2] Two https://example.org/2"]);
+    expect(texts('Fact [^1^].\n\n[1]: https://example.org/1\n[2]: https://example.org/2 "Two"')).toEqual(["Fact[¹](https://example.org/1).", '[2]: https://example.org/2 "Two"']);
+    expect(texts("[1]: https://example.org/1\n[2]: https://example.org/2")).toEqual(["[1]: https://example.org/1", "[2]: https://example.org/2"]);
+  });
+
+  it("reference definitions win over a list that reuses their numbers", () => {
+    const answer = "Fact[1].\n\n[1]: https://example.org/right\n\nReferences\n1. [Other](https://example.org/wrong)";
+    expect(texts(answer)).toEqual(["Fact[¹](https://example.org/right).", "References", "[Other](https://example.org/wrong)"]);
+  });
+
+  it("keeps a line that only says Sources in the middle, sources without a link, and code", () => {
+    expect(texts("Sources\n\nThe river has two[1][2].\n\n[1] A printed atlas, 1998\n[2] Map https://example.org/map")).toEqual(["Sources", "The river has two[1][²](https://example.org/map).", "[1] A printed atlas, 1998"]);
+    const code = "```\n[1]: https://example.org/in-code\n```";
+    expect(texts(`Fact[1][2].\n\n${code}`)).toEqual(["Fact[1][2].", code]);
+  });
+});
+
+describe("rich text and blocks inside lists (#1580)", () => {
+  const CITED = `<p>Plain fact<sup><a href="https://example.com/a">1</a><a href="https://example.com/b">2</a></sup>, <a href="https://example.com/c">[3]</a> in <a href="https://example.com/2024">2024</a>.</p>`;
+
+  it("applies the Citations setting to rich-text citations, not to ordinary links", () => {
+    const text = (citations: CleanOptions["citations"]) => run("x", CITED, { citations }).nodes[0].text;
+    expect(text("superscript")).toBe("Plain fact[¹](https://example.com/a)[²](https://example.com/b),[³](https://example.com/c) in [2024](https://example.com/2024).");
+    expect(text("inline")).toBe("Plain fact ([example.com](https://example.com/a)) ([example.com](https://example.com/b)), ([example.com](https://example.com/c)) in [2024](https://example.com/2024).");
+    expect(text("remove")).toBe("Plain fact, in [2024](https://example.com/2024).");
+    expect(run("x", CITED).stats.citations).toBe(3);
+  });
+
+  it("keeps code blocks, paragraphs and line breaks inside HTML list items", () => {
+    const html = `<ol><li><p>Install it:</p><pre><code class="language-sh">if x; then\n  npm i\n\nfi\n</code></pre><p>Then restart.</p></li><li>One<br>two<ul><li>sub</li></ul></li></ol><p>Done</p>`;
+    expect(outline(run("x", html).nodes)).toBe(["- Install it:", "  - ```sh", "    if x; then", "      npm i", "    ", "    fi", "    ```", "  - Then restart.", "- One", "  - two", "  - sub", "- Done"].join("\n"));
+  });
+
+  it("keeps code blocks inside Markdown lists, with tabs, blank lines and any language name", () => {
+    const text = "1. Build:\n\n   ```c++ title=\"a b\"\n   all:\n   \tcc x[1]\n\n\n   \tcc $$y\n   ```\n   and run\n2. Test\n   - deep\n   after deep";
+    const nodes = run(text).nodes;
+    expect(nodes.map((n) => n.text)).toEqual(["Build:", "Test"]);
+    expect(nodes[0].children.map((n) => n.text)).toEqual(["```c++\nall:\n\tcc x[1]\n\n\n\tcc $$y\n```", "and run"]);
+    expect(nodes[1].children.map((n) => n.text)).toEqual(["deep", "after deep"]);
+  });
+
+  it("puts multi-line math on one line and leaves subscripts alone", () => {
+    const nodes = run("Total:\n\\[\n\\hat{x}_{i} + \\hat{y}_{j}\n= a_1 * b_2 * c[1]\n\\]\n\n$$\n\\sum_{i} z_{i}\n$$\n\nInline \\(\\bar{a}_{1} \\bar{b}_{2}\\) and _emphasis_.").nodes;
+    expect(nodes.map((n) => n.text)).toEqual(["Total:", "$$\\hat{x}_{i} + \\hat{y}_{j} = a_1 * b_2 * c[1]$$", "$$\\sum_{i} z_{i}$$", "Inline $$\\bar{a}_{1} \\bar{b}_{2}$$ and __emphasis__."]);
   });
 });
