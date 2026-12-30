@@ -307,3 +307,51 @@ describe("third review (#1580)", () => {
     expect(text("a\u200Db \u200Cword\u200D end")).toBe("- ab word end");
   });
 });
+
+// Depot PR #1580, approval notes: KaTeX pasted three times over, operators became formatting, and
+// footnotes or numbers with a link started automatic cleaning.
+describe("approval notes (#1580)", () => {
+  const html = (source: string) => outline(run("", source).nodes);
+  const text = (source: string) => outline(run(source).nodes);
+  const katex = (tex: string, seen: string) =>
+    `<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>${seen}</mi></mrow><annotation encoding="application/x-tex">${tex}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="mord">${seen}</span></span></span></span>`;
+  const display = (tex: string, seen: string) => `<span class="katex-display">${katex(tex, seen)}</span>`;
+
+  it("pastes a KaTeX formula once, from its TeX", () => {
+    const result = run("", `<p>Rate ${katex("r = \\frac{1}{n}", "r=1n")} per step.</p>`);
+    expect(outline(result.nodes)).toBe("- Rate $$r = \\frac{1}{n}$$ per step.");
+    expect(result.stats.math).toBe(1);
+    expect(html(`<ul><li><b>${katex("a &lt; b_1 * c_2", "a<b")}</b></li></ul>`)).toBe("- **$$a < b_1 * c_2$$**");
+    expect(html(`<table><tr><th>F</th></tr><tr><td>${katex("|x| + \\|y\\|", "x")}</td></tr></table>`)).toContain("- $$|x| + \\|y\\|$$");
+    expect(html(`<p>Bare <math><semantics><mi>x</mi><annotation encoding="application/x-tex">x^2</annotation></semantics></math></p>`)).toBe("- Bare $$x^2$$");
+  });
+
+  it("gives a display formula a block of its own", () => {
+    expect(html(`<p>Total:${display("\\sum_i\n  z_i", "z")}where z is known.</p>`)).toBe("- Total:\n- $$\\sum_i z_i$$\n- where z is known.");
+    expect(html(`<div><span>Total:${display("x", "x")}</span></div>`)).toBe("- Total:\n- $$x$$");
+  });
+
+  it("keeps what it can of a formula without TeX", () => {
+    expect(html(`<p>Rate <span class="katex"><span class="katex-html">r=1</span></span></p>`)).toBe("- Rate r=1");
+  });
+
+  it("formats only markers with text right inside them", () => {
+    for (const plain of ["2 * 3 * 4", "a == b and c == d", "a==b and c==d", "a === b === c", "a===b===c", "x _ y _ z", "*p + *q", "5 *3 * 2"]) expect(text(plain)).toBe(`- ${plain}`);
+    expect(text("*one* and *two words*, _three_, ==four== and ==five six==.")).toBe("- __one__ and __two words__, __three__, ^^four^^ and ^^five six^^.");
+    expect(text("*a* 2 * 3 (==b==) 重点==中文==内容")).toBe("- __a__ 2 * 3 (^^b^^) 重点^^中文^^内容");
+    expect(html("<p>pre<mark>fix</mark> <i>x</i></p>")).toBe("- pre^^fix^^ __x__");
+  });
+
+  it("does not take footnotes or numbers with a link for AI citations", () => {
+    const wiki = (n: number) => `<sup id="cite_ref-${n}" class="reference"><a href="https://en.wikipedia.org/wiki/Outliner#cite_note-Smith-${n}"><span class="cite-bracket">[</span>${n}<span class="cite-bracket">]</span></a></sup>`;
+    expect(hasAiSignals("An outliner[1] is a tool.[2]", `<p>An outliner${wiki(1)} is a tool.${wiki(2)}</p>`)).toBe(false);
+    expect(hasAiSignals("Note 1", '<p>Note<sup><a href="https://example.com/post#fn:1">1</a></sup></p>')).toBe(false);
+    expect(hasAiSignals("Issue 42", '<p>Issue <a href="https://example.com/issues/42">42</a> from <a href="https://example.com/2024">2024</a></p>')).toBe(false);
+    expect(hasAiSignals("Tool", '<p>Tool<sup><a href="https://example.com/legal">TM</a></sup></p>')).toBe(false);
+  });
+
+  it("still finds linked citations", () => {
+    for (const link of ['<sup><a href="https://a.io/x">1</a></sup>', '<sup class="c"><span><a class="d" href="https://a.io/x"><span>12</span></a></span></sup>', '<a href="https://a.io/x">[3]</a>', '<sup><a href="https://a.io/x#:~:text=since%202024">1</a></sup>', '<sup><a href="https://a.io/x.pdf#page=12">1</a></sup>', '<sup><a href="https://a.io/x#results">1</a></sup>'])
+      expect(hasAiSignals("Fact", `<p>Fact${link}</p>`)).toBe(true);
+  });
+});

@@ -50,6 +50,22 @@ describe("inserting (FR-9, FR-10, AC-4)", () => {
   });
 });
 
+// Depot PR #1580, approval notes: Undo took a target that already had a heading for an edited one.
+it("undo restores an empty target that had a heading, whatever was pasted (#1580)", async () => {
+  for (const text of ["plain\n\nsecond", "# Title\nbody"]) {
+    const g = new FakeGraph();
+    const p = g.page("P", ["", "after"]);
+    const target = g.children(p)[0].uid;
+    g.set(target, { heading: 2 });
+    const record = await insertNodes(g, target, nodes(text));
+    expect(g.block(target)?.heading || null).toBe(text.startsWith("#") ? 1 : null);
+    expect(await undoInsert(g, record)).toBe(false);
+    expect(g.childTexts(p)).toEqual(["", "after"]);
+    expect(g.childTexts(target)).toEqual([]);
+    expect(g.block(target)?.heading).toBe(2);
+  }
+});
+
 // Regression, Depot PR #1580: Undo deleted notes added under the pasted blocks.
 describe("undo keeps what was changed after the paste", () => {
   const ANSWER = "## Title\n- one\n  - deep\n- two\n\n# Next\nbody";

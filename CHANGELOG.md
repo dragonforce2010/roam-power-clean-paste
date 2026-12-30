@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.4 — 2026-12-30
+
+- Fixed: a formula in rich text (KaTeX) was pasted three times over. It is now one `$$…$$` formula, and a display formula gets a block of its own.
+- Fixed: `2 * 3 * 4` and `a == b and c == d` turned into italics and highlights. Markers count only with text right inside them.
+- Fixed: Undo left the pasted text in place when the empty block had a heading before the paste.
+- Fixed: Wikipedia footnotes and links whose text is only a number no longer start automatic cleaning.
+
 ## 1.0.3 — 2026-12-30
 
 - Fixed: a list directly inside another list was dropped from rich text.

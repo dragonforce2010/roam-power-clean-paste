@@ -164,6 +164,27 @@ Sources
   if (mediaDir) await H.lightAndDark(page, `${mediaDir}/e2e-rich-text`);
   await page.evaluate((api) => window[api].undo(), API);
   await page.waitForTimeout(800);
+  // Depot PR #1580, approval notes: KaTeX once, operators stay text, Undo with a heading.
+  const katex = (tex, seen) => `<span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>${seen}</mi></mrow><annotation encoding="application/x-tex">${tex}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true">${seen}</span></span>`;
+  const MATH = `<p>The rate ${katex("r = \\frac{1}{n}", "r=1n")} falls, 2 * 3 * 4 is 24, and a == b and c == d.</p><p>Total:<span class="katex-display">${katex("\\sum_{i} z_{i}", "z")}</span></p>`;
+  const block = second.uids[""];
+  const heading = () => page.evaluate((uid) => window.roamAlphaAPI.pull("[:block/heading]", [":block/uid", uid])?.[":block/heading"] || 0, block);
+  await page.evaluate((uid) => window.roamAlphaAPI.data.block.update({ block: { uid, string: "", heading: 2 } }), block);
+  await page.waitForTimeout(500);
+  const headingBefore = await heading();
+  await page.evaluate(([api, uid, html]) => window[api].insert(uid, "", html), [API, block, MATH]);
+  await page.waitForTimeout(1500);
+  const math = await onPage();
+  c.check("KaTeX becomes one formula each, and * and == between spaces stay text (PR #1580)", JSON.stringify(math) === JSON.stringify([["The rate $$r = \\frac{1}{n}$$ falls, 2 * 3 * 4 is 24, and a == b and c == d."], ["Total:"], ["$$\\sum_{i} z_{i}$$"]]), math);
+  const formulas = await H.waitFor(page, () => document.querySelectorAll(".roam-article .katex").length >= 2 && !document.querySelector(".roam-article .katex-error"), undefined, 8000);
+  c.check("Roam renders both formulas (PR #1580)", formulas);
+  const headingPasted = await heading();
+  if (mediaDir) await H.lightAndDark(page, `${mediaDir}/e2e-math`);
+  await page.evaluate((api) => window[api].undo(), API);
+  await page.waitForTimeout(1000);
+  const headingAfter = await heading();
+  const emptied = await onPage();
+  c.check("Undo restores an empty block that had a heading (PR #1580)", headingBefore === 2 && headingPasted === 0 && headingAfter === 2 && JSON.stringify(emptied) === JSON.stringify([[""]]), { headingBefore, headingPasted, headingAfter, emptied });
   await page.evaluate((uid) => window.roamAlphaAPI.ui.mainWindow.openPage({ page: { uid } }), demo.uid);
   await H.waitFor(page, (uid) => !!document.querySelector(`[id$="${uid}"]`), target, 8000);
 
@@ -180,6 +201,25 @@ Sources
     return event.defaultPrevented;
   });
   c.check("an ordinary paste is left to Roam (AC-2)", normal === false || normal === "no editor", normal);
+  // Roam handles rich text itself (and prevents the default), so look at whether the event reaches its editor.
+  const reachesRoam = (link) => page.evaluate((link) => {
+    const area = document.querySelector(".roam-article textarea.rm-block-input");
+    if (!area) return "no editor";
+    let reached = false;
+    area.addEventListener("paste", (event) => ((reached = true), event.stopImmediatePropagation()), { once: true, capture: true });
+    const dt = new DataTransfer();
+    dt.setData("text/plain", "An outliner[1] is a tool for writing nested notes, see issue 42.");
+    dt.setData("text/html", `<p>An outliner<sup><a href="${link}">[1]</a></sup> is a tool for writing nested notes, see issue <a href="https://example.com/issues/42">42</a>.</p>`);
+    area.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+    return reached;
+  }, link);
+  const footnote = await reachesRoam("https://en.wikipedia.org/wiki/Outliner#cite_note-1");
+  c.check("a paste with a footnote and a linked number is left to Roam (PR #1580)", footnote === true, footnote);
+  const cited = await reachesRoam("https://example.org/outliners");
+  await page.waitForTimeout(1500);
+  c.check("the same paste with a linked citation is cleaned (PR #1580)", cited === false, cited);
+  await page.evaluate((api) => window[api].undo(), API);
+  await page.waitForTimeout(800);
   await page.keyboard.press("Escape");
 
   await H.teardownChecks(page, c, { slug: SLUG, prefix: PREFIX, apiName: API, expectedRoots: 1 });

@@ -2,7 +2,7 @@
  * AI-answer Markdown → a tree of Roam blocks: citations to links, tables to Roam tables,
  * LaTeX to $$…$$, inline Markdown to Roam syntax, stray #tags and :: neutralised.
  */
-import { CITATION_LINK, htmlToMarkdown } from "./html";
+import { CITATION_LINK, hasCitationLinks, htmlToMarkdown } from "./html";
 
 export type CitationMode = "superscript" | "inline" | "remove";
 
@@ -75,8 +75,7 @@ export function hasAiSignals(text: string, html = ""): boolean {
   if (/^\s*\[\d+\]:\s*https?:\/\//m.test(text)) return true;
   const markers = text.match(/\[\d+\](?!\()/g)?.length ?? 0;
   if (markers >= 2 && /^\s*(?:\d+\.|\[\d+\]|-)\s+.*https?:\/\//m.test(text)) return true;
-  if (/<sup[^>]*>\s*<a[^>]+href="https?:/i.test(html) || /<a[^>]+href="https?:[^"]*"[^>]*>\s*\[?\d+\]?\s*<\/a>/i.test(html)) return true;
-  return false;
+  return hasCitationLinks(html);
 }
 
 interface Source {
@@ -265,13 +264,14 @@ export function cleanMarkdown(input: string, options: CleanOptions, stats: Clean
   return outsideFences(text, (prose) => prose.replace(/\n{3,}/g, "\n\n")).trim();
 }
 
-/** Converts inline Markdown to Roam's inline syntax. */
+/** Converts inline Markdown to Roam's inline syntax. A marker with a space inside it, as in "2 * 3 * 4", is an operator. */
 export function toRoamInline(text: string): string {
   return mapText(text, (prose) =>
     prose
-      .replace(/(?<![*\w])\*(?!\*)([^*\n]+?)\*(?!\*)/g, "__$1__")
-      .replace(/(?<![_\w])_(?!_)([^_\n]+?)_(?!_)/g, "__$1__")
-      .replace(/==([^=\n]+)==/g, "^^$1^^"),
+      .replace(/(?<![*\w])\*(?![*\s])([^*\n]*[^*\s])\*(?!\*)/g, "__$1__")
+      .replace(/(?<![_\w])_(?![_\s])([^_\n]*[^_\s])_(?!_)/g, "__$1__")
+      // "a==b and c==d" compares: a highlight has no letters right outside both ends.
+      .replace(/(?<!=)==(?![=\s])([^=\n]*[^=\s])==(?!=)/g, (match, inner: string, at: number, all: string) => (/\w/.test(all[at - 1] ?? "") && /\w/.test(all[at + match.length] ?? "") ? match : `^^${inner}^^`)),
   );
 }
 

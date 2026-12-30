@@ -83,7 +83,7 @@ async function writeNodes(graph: Graph, record: InsertRecord, nodes: RoamNode[])
   if (!target.string.trim()) {
     const [first, ...others] = nodes;
     record.reused = true;
-    await graph.updateBlock(targetUid, { string: first.text, ...props(first) });
+    await graph.updateBlock(targetUid, { string: first.text, ...props(first), heading: first.heading ?? 0 });
     record.written.set(targetUid, written(first, target.parentUid));
     for (const child of first.children) await createTree(graph, record, targetUid, "last", child, true);
     rest = others;

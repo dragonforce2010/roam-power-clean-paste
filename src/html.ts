@@ -3,9 +3,12 @@
  * carry the citation links exactly, which plain text often loses.
  */
 const BLOCKS = new Set(["P", "DIV", "SECTION", "ARTICLE", "MAIN", "HEADER", "FOOTER", "ASIDE", "NAV", "FIGURE", "FIGCAPTION", "DETAILS", "SUMMARY", "DL", "DT", "DD", "ADDRESS", "LI"]);
-const BLOCK_CONTENT = [...BLOCKS, "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "PRE", "TABLE", "BLOCKQUOTE", "HR"].join(",");
+const BLOCK_CONTENT = [...BLOCKS, "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "PRE", "TABLE", "BLOCKQUOTE", "HR", ".katex-display"].join(",");
 /** Never opened up as blocks: dropped by `inline`, or meaningful as one piece. */
 const ATOMIC = new Set(["SCRIPT", "STYLE", "BUTTON", "svg", "CODE", "SUP"]);
+
+/** The TeX of a KaTeX or MathML formula. The rest of it is the same formula again, drawn for the screen. */
+const texOf = (element: Element) => (element.matches(".katex, math") ? (element.querySelector('annotation[encoding="application/x-tex"]')?.textContent?.replace(/\s+/g, " ").trim() ?? "") : "");
 
 /** A numbered citation with its address, for clean.ts to write in the chosen citation style. */
 export const CITATION_LINK = /[^\S\n]?\uE002(\d+)\uE002([^\uE002]*)\uE002/g;
@@ -15,9 +18,24 @@ function citation(label: string | null, href: string | null): string | null {
   return n && href && /^https?:/.test(href) ? `\uE002${n}\uE002${href}\uE002` : null;
 }
 
+/**
+ * Whether rich text has citations that link to their source: a superscript number or "[1]". A link
+ * to a numbered anchor (Wikipedia's "#cite_note-1", "#fn:1") is a footnote of an ordinary page.
+ */
+export function hasCitationLinks(html: string): boolean {
+  if (!/<a[^>]+href="https?:/i.test(html)) return false;
+  return [...new DOMParser().parseFromString(html, "text/html").querySelectorAll("a[href]")].some((link) => {
+    const label = link.textContent?.trim() ?? "";
+    const href = link.getAttribute("href") ?? "";
+    return (!!link.closest("sup") || /^\[\d+\]$/.test(label)) && !!citation(label, href) && !/#[^=]*\d$/.test(href);
+  });
+}
+
 function inline(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return (node.textContent ?? "").replace(/\s+/g, " ");
   if (!(node instanceof Element)) return "";
+  const tex = texOf(node);
+  if (tex) return `\\(${tex}\\)`;
   const tag = node.tagName;
   const inner = () => [...node.childNodes].map(inline).join("");
   switch (tag) {
@@ -143,7 +161,7 @@ function blocks(parent: Element): string[] {
         const href = node.getAttribute("href") ?? "";
         out.push(...content, ...(/^https?:|^mailto:/.test(href) ? [href, ""] : []));
       }
-    } else if (BLOCKS.has(tag) || (!ATOMIC.has(tag) && node.querySelector(BLOCK_CONTENT))) {
+    } else if (BLOCKS.has(tag) || node.matches(".katex-display") || (!ATOMIC.has(tag) && node.querySelector(BLOCK_CONTENT))) {
       flush();
       out.push(...blocks(node));
     } else paragraph += inline(node);
