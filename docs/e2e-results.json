@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-30T17:59:39.829Z",
+  "date": "2026-12-30T19:39:13.533Z",
   "results": [
     {
       "name": "installs as developer extension",
@@ -105,6 +105,11 @@
       "name": "Undo after a failed paste removes the paste before it (PR #1580)",
       "ok": true,
       "detail": "[[\"\"]]"
+    },
+    {
+      "name": "nested lists, wrapped rich text, grid[0][1] and joined emoji survive (PR #1580)",
+      "ok": true,
+      "detail": "[[\"Trip plan\",[\"Read grid[0][1] first 👨‍👩‍👧\"],[\"one\",[\"nested\"]],[\"two\"]]]"
     },
     {
       "name": "an ordinary paste is left to Roam (AC-2)",

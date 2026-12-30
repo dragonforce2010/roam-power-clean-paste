@@ -61,7 +61,9 @@ const outsideFences = (text: string, fn: (text: string) => string): string =>
 export function normalize(text: string): string {
   const plain = text
     .replace(/\r\n?/g, "\n")
-    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, "")
+    .replace(/[\u200B\u2060\uFEFF]/g, "")
+    // Joiners hold emoji such as 👨‍👩‍👧 and Persian words together; next to a space or a Latin letter they are junk.
+    .replace(/(?<![^\0-\x7F])[\u200C\u200D]+|[\u200C\u200D]+(?![^\0-\x7F])/g, "")
     .replace(/\u00A0/g, " ");
   return outsideFences(plain, (prose) => prose.replace(/^(\s*)\t+/gm, (_, lead: string) => lead.replace(/\t/g, "  ") + "  ").replace(/\n{3,}/g, "\n\n")).trim();
 }
@@ -130,7 +132,7 @@ function mapText(text: string, fn: (prose: string) => string): string {
   });
 }
 
-const DEFINITION = /^\s*\[(\d+)\]:\s*(https?:\/\/\S+)(?:\s+"([^"]*)")?\s*$/;
+const DEFINITION = /^\s*\[\^?(\d+)\^?\]:\s*(https?:\/\/\S+)(?:\s+"([^"]*)")?\s*$/;
 const SOURCE_LINE = /^\s*(?:\[(\d+)\]|(\d+)\.)\s+(?:\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|(.*?)\s*[-—–:]?\s*(https?:\/\/\S+))\s*$/;
 const SOURCES_HEADING = /^\s*(?:#{1,6}\s+)?(?:\*\*|__)?\s*(?:Sources|References|Citations|Learn more|来源|参考资料)\s*[:：]?\s*(?:\*\*|__)?\s*[:：]?\s*$/i;
 
@@ -222,8 +224,10 @@ export function cleanMarkdown(input: string, options: CleanOptions, stats: Clean
     prose
       // ChatGPT: 【4†source】 / 【4:0†Title】
       .replace(/[^\S\n]?【(\d+)(?::\d+)?†([^】]*)】/g, (_, n: string, label: string) => cite(n, label && label !== "source" ? label : undefined))
-      // Bing/Copilot: [^1^]  Markdown footnotes: [^1]
-      .replace(/[^\S\n]?\[\^(\d+)\^?\]/g, (_, n: string) => cite(n))
+      // Bing/Copilot: [^1^]
+      .replace(/[^\S\n]?\[\^(\d+)\^\]/g, (_, n: string) => cite(n))
+      // Markdown footnotes: [^1]
+      .replace(/[^\S\n]?\[\^(\d+)\]/g, (match, n: string) => (sources.has(n) ? cite(n) : match))
       // reference-style links [text][1]
       .replace(/\[([^\]]+)\]\[(\d+)\]/g, (match, label: string, n: string) => {
         if (/^\d+$/.test(label)) return match; // "[1][2]" is a pair of citation markers
@@ -232,11 +236,11 @@ export function cleanMarkdown(input: string, options: CleanOptions, stats: Clean
         cited.add(n);
         return `[${label}](${source.url})`;
       })
-      // Perplexity/Gemini: [1][2] right after words (not links)
+      // Perplexity/Gemini: [1][2] right after words (not links). Only numbers of known sources: grid[0][1] is text.
       .replace(/(\S)[^\S\n]?((?:\[\d+\])+)(?!\()/g, (match, before: string, group: string) => {
-        if (!sources.size && !/\[\d+\]\[\d+\]/.test(group)) return match;
-        const ns = group.match(/\d+/g) ?? [];
-        return before + ns.map((n) => cite(n)).join("");
+        const ns: string[] = group.match(/\d+/g) ?? [];
+        if (!ns.some((n) => sources.has(n)) || ns.includes("0")) return match;
+        return before + ns.map((n) => (sources.has(n) ? cite(n) : `[${n}]`)).join("");
       }),
   );
   text = restore(text, cited);

@@ -154,6 +154,16 @@ Sources
   await page.waitForTimeout(1000);
   const undone = await onPage();
   c.check("Undo after a failed paste removes the paste before it (PR #1580)", JSON.stringify(undone) === JSON.stringify([[""]]), undone);
+
+  // Depot PR #1580, third review: a list directly in a list, block content in an unknown tag, [n] without a source.
+  const RICH = `<b style="font-weight:normal"><h3>Trip plan</h3><p>Read grid[0][1] first \u{1F468}\u200D\u{1F469}\u200D\u{1F467}</p><ul><li>one</li><ul><li>nested</li></ul><li>two</li></ul></b>`;
+  await page.evaluate(([api, uid, html]) => window[api].insert(uid, "", html), [API, second.uids[""], RICH]);
+  await page.waitForTimeout(1500);
+  const rich = await onPage();
+  c.check("nested lists, wrapped rich text, grid[0][1] and joined emoji survive (PR #1580)", JSON.stringify(rich) === JSON.stringify([["Trip plan", ["Read grid[0][1] first \u{1F468}\u200D\u{1F469}\u200D\u{1F467}"], ["one", ["nested"]], ["two"]]]), rich);
+  if (mediaDir) await H.lightAndDark(page, `${mediaDir}/e2e-rich-text`);
+  await page.evaluate((api) => window[api].undo(), API);
+  await page.waitForTimeout(800);
   await page.evaluate((uid) => window.roamAlphaAPI.ui.mainWindow.openPage({ page: { uid } }), demo.uid);
   await H.waitFor(page, (uid) => !!document.querySelector(`[id$="${uid}"]`), target, 8000);
 

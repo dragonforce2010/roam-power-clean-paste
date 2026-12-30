@@ -1,6 +1,6 @@
 {
   "name": "roam-power-clean-paste",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "description": "Paste AI answers as clean Roam blocks: headings, citations as links, tables, math, no junk pages.",
   "license": "MIT",

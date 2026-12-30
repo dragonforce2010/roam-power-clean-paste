@@ -2,7 +2,10 @@
  * Clipboard HTML → Markdown. AI chat apps put rich HTML on the clipboard; its <a> tags
  * carry the citation links exactly, which plain text often loses.
  */
-const BLOCKS = new Set(["P", "DIV", "SECTION", "ARTICLE", "MAIN", "HEADER", "FOOTER"]);
+const BLOCKS = new Set(["P", "DIV", "SECTION", "ARTICLE", "MAIN", "HEADER", "FOOTER", "ASIDE", "NAV", "FIGURE", "FIGCAPTION", "DETAILS", "SUMMARY", "DL", "DT", "DD", "ADDRESS", "LI"]);
+const BLOCK_CONTENT = [...BLOCKS, "H1", "H2", "H3", "H4", "H5", "H6", "UL", "OL", "PRE", "TABLE", "BLOCKQUOTE", "HR"].join(",");
+/** Never opened up as blocks: dropped by `inline`, or meaningful as one piece. */
+const ATOMIC = new Set(["SCRIPT", "STYLE", "BUTTON", "svg", "CODE", "SUP"]);
 
 /** A numbered citation with its address, for clean.ts to write in the chosen citation style. */
 export const CITATION_LINK = /[^\S\n]?\uE002(\d+)\uE002([^\uE002]*)\uE002/g;
@@ -58,29 +61,41 @@ function inline(node: Node): string {
     case "svg":
       return "";
     default:
-      return inner();
+      return BLOCKS.has(tag) ? ` ${inner()} ` : inner(); // in a table cell or a heading, paragraphs stay apart
   }
 }
 
-/** Each item's content is a small document of its own: the first paragraph follows the marker, the rest is indented under it. */
+/**
+ * Each item's content is a small document of its own: the first paragraph follows the marker, the
+ * rest is indented under it. A list directly inside a list belongs under the item before it.
+ */
 function list(element: Element): string[] {
   const ordered = element.tagName === "OL";
   const lines: string[] = [];
   let index = Number(element.getAttribute("start") ?? 1);
-  for (const item of element.children) {
-    if (item.tagName !== "LI") continue;
-    const content = blocks(item).join("\n").replace(/\n+$/, "").split("\n");
+  const add = (item: Element) => {
+    if (item.tagName === "UL" || item.tagName === "OL") {
+      lines.push(...list(item).map((line) => `  ${line}`));
+      return;
+    }
+    if (item.tagName !== "LI" && item.querySelector("li")) {
+      for (const child of item.children) add(child); // items inside a wrapper
+      return;
+    }
+    const content = (item.tagName === "LI" || BLOCKS.has(item.tagName) ? blocks(item) : [inline(item).trim()]).join("\n").replace(/\n+$/, "").split("\n");
+    if (item.tagName !== "LI" && !content.join("").trim()) return;
     const checkbox = item.querySelector<HTMLInputElement>(":scope > input[type=checkbox]");
     const marker = `${ordered ? `${index++}.` : "-"} ${checkbox ? (checkbox.checked ? "[x] " : "[ ] ") : ""}`;
     const startsWithText = !/^(```|\||#{1,6} |> |- |\d+\. )/.test(content[0]);
     if (startsWithText) lines.push(`${marker}${content.shift()}`);
     lines.push(...content.map((line) => `  ${line}`));
-  }
+  };
+  for (const item of element.children) add(item);
   return lines;
 }
 
 function table(element: Element): string[] {
-  const rows = [...element.querySelectorAll("tr")].map((tr) => [...tr.querySelectorAll("th, td")].map((cell) => inline(cell).trim().replace(/\|/g, "\\|")));
+  const rows = [...element.querySelectorAll("tr")].map((tr) => [...tr.querySelectorAll("th, td")].map((cell) => inline(cell).replace(/\s+/g, " ").trim().replace(/\|/g, "\\|")));
   if (!rows.length) return [];
   const width = Math.max(...rows.map((r) => r.length));
   const pad = (r: string[]) => [...r, ...Array.from({ length: width - r.length }, () => "")];
@@ -102,7 +117,7 @@ function blocks(parent: Element): string[] {
     const tag = node.tagName;
     if (/^H[1-6]$/.test(tag)) {
       flush();
-      out.push(`${"#".repeat(Number(tag[1]))} ${inline(node).trim()}`, "");
+      out.push(`${"#".repeat(Number(tag[1]))} ${inline(node).replace(/\s+/g, " ").trim()}`, "");
     } else if (tag === "UL" || tag === "OL") {
       flush();
       out.push(...list(node), "");
@@ -119,7 +134,16 @@ function blocks(parent: Element): string[] {
       out.push(...blocks(node).filter(Boolean).map((line) => `> ${line}`), "");
     } else if (tag === "HR") {
       flush();
-    } else if (BLOCKS.has(tag)) {
+    } else if (tag === "A" && node.querySelector(BLOCK_CONTENT)) {
+      // A link around one block stays a link; around several, the address follows them.
+      const content = blocks(node);
+      if (content.filter(Boolean).length < 2) paragraph += inline(node);
+      else {
+        flush();
+        const href = node.getAttribute("href") ?? "";
+        out.push(...content, ...(/^https?:|^mailto:/.test(href) ? [href, ""] : []));
+      }
+    } else if (BLOCKS.has(tag) || (!ATOMIC.has(tag) && node.querySelector(BLOCK_CONTENT))) {
       flush();
       out.push(...blocks(node));
     } else paragraph += inline(node);

@@ -261,3 +261,49 @@ describe("rich text and blocks inside lists (#1580)", () => {
     expect(nodes.map((n) => n.text)).toEqual(["Total:", "$$\\hat{x}_{i} + \\hat{y}_{j} = a_1 * b_2 * c[1]$$", "$$\\sum_{i} z_{i}$$", "Inline $$\\bar{a}_{1} \\bar{b}_{2}$$ and __emphasis__."]);
   });
 });
+
+// Depot PR #1580, third review: nested lists were dropped, wrapped HTML became one block, and
+// "Remove citation markers" deleted ordinary text.
+describe("third review (#1580)", () => {
+  const html = (source: string) => outline(cleanPaste("", source, { citations: "superscript", protectTags: true, preferHtml: true }).nodes);
+  const text = (source: string, citations: "superscript" | "inline" | "remove" = "remove") => outline(cleanPaste(source, "", { citations, protectTags: true, preferHtml: true }).nodes);
+
+  it("keeps a list that sits directly inside a list", () => {
+    expect(html("<ul><li>one</li><ul><li>nested</li><ul><li>deep</li></ul></ul><li>two</li></ul>")).toBe("- one\n  - nested\n    - deep\n- two");
+    expect(html("<ol><li>one</li><ol><li>a</li><li>b</li></ol><li>two</li></ol>")).toBe("- one\n  - a\n  - b\n- two");
+    expect(html("<ul><ul><li>only nested</li></ul><li>after</li></ul>")).toBe("- only nested\n- after");
+    expect(html("<ul><div><li>wrapped</li></div><p>loose</p></ul>")).toBe("- wrapped\n- loose");
+  });
+
+  it("splits block content inside a tag it does not know into blocks", () => {
+    const inside = "<h2>Plan</h2><p>First.</p><p>Second.</p><ul><li>a</li><li>b</li></ul>";
+    const expected = "- ## Plan\n  - First.\n  - Second.\n  - a\n  - b";
+    for (const [open, close] of [["<b style='font-weight:normal'>", "</b>"], ["<my-answer>", "</my-answer>"], ["<span><font>", "</font></span>"], ["<details>", "</details>"]]) expect(html(`${open}${inside}${close}`)).toBe(expected);
+    expect(html("before <my-tag>inline</my-tag> after <b>bold</b>")).toBe("- before inline after **bold**");
+    expect(html("<li>one</li><li>two</li>")).toBe("- one\n- two");
+    expect(html("<button><div>Copy</div></button><p>text</p>")).toBe("- text");
+  });
+
+  it("keeps the address of a link around blocks", () => {
+    expect(html("<a href='https://a.io/x'><h3>Title</h3></a>")).toBe("- [Title](https://a.io/x)");
+    expect(html("<a href='https://a.io/x'><h3>Title</h3><p>Summary</p></a>")).toBe("- ### Title\n  - Summary\n  - https://a.io/x");
+  });
+
+  it("keeps the words of paragraphs apart in table cells", () => {
+    expect(html("<table><tr><th>A</th><th>B</th></tr><tr><td><p>one</p><p>two</p></td><td>x<br>y</td></tr></table>")).toContain("- one two\n    - x y");
+  });
+
+  it("removes [n] only when a source with that number is known", () => {
+    expect(text("Read grid[0][1] and rows[2][3].")).toBe("- Read grid[0][1] and rows[2][3].");
+    expect(text("Read [^1] in the pattern.")).toBe("- Read [^1] in the pattern.");
+    const sources = "\n\n[1]: https://a.io/x\n[2]: https://b.io/y";
+    expect(text(`Fact[1][2]. Read grid[0][1], see[7].${sources}`)).toBe("- Fact. Read grid[0][1], see[7].");
+    expect(text("Fact[^1].\n\n[^1]: https://a.io/x")).toBe("- Fact.");
+    expect(text(`Read grid[0][1].${sources}`, "superscript")).toContain("- Read grid[0][1].");
+  });
+
+  it("keeps joiners in emoji and Persian words, and drops stray ones", () => {
+    expect(text("Family 👨‍👩‍👧 ❤️‍🔥 می‌خواهم")).toBe("- Family 👨‍👩‍👧 ❤️‍🔥 می‌خواهم");
+    expect(text("a\u200Db \u200Cword\u200D end")).toBe("- ab word end");
+  });
+});

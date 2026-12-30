@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.3 — 2026-12-30
+
+- Fixed: a list directly inside another list was dropped from rich text.
+- Fixed: rich text wrapped in a tag such as `<b>` or a custom element became one block. Headings, paragraphs and lists inside any tag are now separate blocks, and the words of paragraphs in a table cell stay apart.
+- Fixed: “Remove citation markers” deleted ordinary text such as `grid[0][1]`. `[n]` is now changed only when a source with that number is known.
+- Fixed: emoji such as 👨‍👩‍👧 and some Persian words were broken by removing the joiners inside them.
+
 ## 1.0.2 — 2026-12-30
 
 - Fixed: numbered list items that end in a link were deleted when the answer had `[1]` citations, and citations could point to the wrong address. Only a source list at the end of the text is used now; a numbered one needs a heading such as “Sources”.
