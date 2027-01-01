@@ -1,14 +1,18 @@
 # Roam Power Clean Paste
 
-**Paste answers from ChatGPT, Claude, Gemini, Copilot or Perplexity and get clean Roam blocks: real headings and nesting, citations as links, tables and math that render — and no junk pages.**
+**Paste from ChatGPT, Claude, Gemini or Perplexity without the mess. Headings nest, tables and math render, citations become links, and #1 or C# no longer create junk pages.**
 
-![Roam Power Clean Paste](docs/media/hero.png)
+![Roam Power Clean Paste](https://raw.githubusercontent.com/dragonforce2010/roam-power-clean-paste/main/docs/media/market.gif)
+
+- ✨ **Just paste.** AI answers with citations are cleaned on the spot.
+- 🔗 **`【4†source】` becomes a real link.**
+- ↩️ **Not what you wanted?** Undo and Paste raw are one click away.
 
 ▶ **[Watch the demo on YouTube](https://youtu.be/YEZlBG-1zyQ)** · [All 10 Roam Power plugins in 50 seconds](https://youtu.be/i9vgICCSAX0)
 
-[简体中文说明](README.zh-CN.md)
+[简体中文说明](https://github.com/dragonforce2010/roam-power-clean-paste/blob/main/README.zh-CN.md)
 
-## Why
+## The details
 
 - **Citations that work.** `【4†source】`, `[^1^]`, `[1][2]` and reference-style links become superscript links to the sources (or inline links, or nothing).
 - **Real structure.** Headings own the content under them, lists nest, code blocks keep their language, Markdown tables become Roam tables, `\(…\)` becomes `$$…$$`.
@@ -26,7 +30,7 @@
 1. Copy an AI answer and paste it into a block as usual — it is cleaned automatically when it has citations.
 2. For anything else, type `/Clean paste` or run **Clean Paste: Paste clipboard (cleaned)** to preview and insert.
 
-![demo](docs/media/demo.gif)
+![Roam Power Clean Paste](https://raw.githubusercontent.com/dragonforce2010/roam-power-clean-paste/main/docs/media/hero.png)
 
 ## Commands
 

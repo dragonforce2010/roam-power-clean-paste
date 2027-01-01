@@ -1,14 +1,18 @@
 # Roam Power Clean Paste 干净粘贴
 
-**粘贴 ChatGPT、Claude、Gemini、Copilot、Perplexity 的回答，得到干净的 Roam 块：真正的标题与层级、引用变成链接、表格和公式能渲染——不再生成垃圾页面。**
+**从 ChatGPT、Claude、Gemini、Perplexity 粘贴，不再一团糟。标题有层级，表格和公式能渲染，引用变成链接，#1 和 C# 也不再生成垃圾页面。**
 
-![Roam Power Clean Paste](docs/media/hero.png)
+![Roam Power Clean Paste](https://raw.githubusercontent.com/dragonforce2010/roam-power-clean-paste/main/docs/media/market.gif)
+
+- ✨ **照常粘贴就行。** 带引用的 AI 回答会当场清理好。
+- 🔗 **`【4†source】` 变成真正的链接。**
+- ↩️ **不满意？** 撤销和原样粘贴都只要点一下。
 
 ▶ **[在 YouTube 看演示](https://youtu.be/YEZlBG-1zyQ)** · [50 秒看完 10 个 Roam Power 插件](https://youtu.be/i9vgICCSAX0)
 
-[English](README.md)
+[English](https://github.com/dragonforce2010/roam-power-clean-paste/blob/main/README.md)
 
-## 为什么用它
+## 细节
 
 - **引用可以点。** `【4†source】`、`[^1^]`、`[1][2]` 和参考式链接变成指向来源的上标链接（或行内链接，或删除）。
 - **真正的结构。** 标题统领其下内容、列表正确嵌套、代码块保留语言、Markdown 表格变成 Roam 表格、`\(…\)` 变成 `$$…$$`。
@@ -26,7 +30,7 @@
 1. 复制 AI 回答，照常粘贴到块里——带引用时会自动清洗。
 2. 其它情况输入 `/Clean paste` 或运行 **Clean Paste: Paste clipboard (cleaned)**，预览后插入。
 
-![demo](docs/media/demo.gif)
+![Roam Power Clean Paste](https://raw.githubusercontent.com/dragonforce2010/roam-power-clean-paste/main/docs/media/hero.png)
 
 ## 命令
 
